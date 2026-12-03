@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ArabKit - offline Arabic text and data toolkit</title>
+<meta name="description" content="Free offline Arabic text tools: remove diacritics, normalize letters, numbers to Arabic words, Hijri converter, transliteration, CSV cleaner. Runs in your browser.">
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--fg:#e2e8f0;--mut:#94a3b8;--ac:#38bdf8;--ok:#34d399}
+*{box-sizing:border-box}body{margin:0;font:16px/1.6 system-ui,Segoe UI,Tahoma,sans-serif;background:var(--bg);color:var(--fg)}
+header{padding:24px 16px;text-align:center}h1{margin:0;font-size:1.8rem}header p{color:var(--mut);margin:.3rem 0 0}
+nav{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:0 8px 12px}
+nav button{background:var(--card);color:var(--fg);border:1px solid #334155;border-radius:8px;padding:8px 12px;cursor:pointer}
+nav button.on{background:var(--ac);color:#04283a;border-color:var(--ac)}
+main{max-width:860px;margin:auto;padding:0 12px 40px}
+section{display:none;background:var(--card);border-radius:12px;padding:16px}section.on{display:block}
+textarea,input,select{width:100%;background:#0b1220;color:var(--fg);border:1px solid #334155;border-radius:8px;padding:10px;font:inherit}
+textarea{min-height:130px}.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.row>*{flex:1;min-width:140px}
+button.go{background:var(--ok);color:#052e1f;border:0;border-radius:8px;padding:9px 14px;cursor:pointer;font-weight:600}
+button.sec{background:#334155;color:var(--fg);border:0;border-radius:8px;padding:9px 14px;cursor:pointer}
+label{display:block;color:var(--mut);font-size:.9rem;margin-top:8px}.out{white-space:pre-wrap;word-break:break-word;background:#0b1220;border-radius:8px;padding:10px;margin-top:8px;min-height:44px}
+footer{text-align:center;color:var(--mut);padding:20px;font-size:.9rem}a{color:var(--ac)}.rtl{direction:rtl;text-align:right}
+</style>
+</head>
+<body>
+<header><h1>ArabKit</h1><p>Offline Arabic text and data toolkit. Nothing leaves your device.</p></header>
+<nav id="tabs"></nav>
+<main>
+<section id="t-clean"><label>Text</label><textarea id="c-in" class="rtl" placeholder="اكتب أو الصق النص هنا"></textarea>
+<div class="row"><label><input type="checkbox" id="c-dia" checked style="width:auto"> Remove diacritics (tashkeel)</label><label><input type="checkbox" id="c-tat" checked style="width:auto"> Remove tatweel</label><label><input type="checkbox" id="c-norm" style="width:auto"> Normalize letters (أإآ→ا, ى→ي, ة→ه)</label><label><input type="checkbox" id="c-dig" style="width:auto"> Digits to Western (0-9)</label><label><input type="checkbox" id="c-sp" checked style="width:auto"> Collapse spaces</label></div>
+<button class="go" onclick="doClean()">Clean</button> <button class="sec" onclick="cp('c-out')">Copy</button><div class="out rtl" id="c-out"></div>
+<div class="out" id="c-stat"></div></section>
+<section id="t-num"><label>Number (integer, up to 15 digits)</label><input id="n-in" inputmode="numeric" value="1234567">
+<div class="row"><select id="n-g"><option value="m">Masculine</option><option value="f">Feminine</option></select><select id="n-cur"><option value="">Plain number</option><option value="SAR">Saudi riyal</option><option value="AED">UAE dirham</option><option value="EGP">Egyptian pound</option></select></div>
+<button class="go" onclick="doNum()">Convert</button> <button class="sec" onclick="cp('n-out')">Copy</button><div class="out rtl" id="n-out"></div></section>
+<section id="t-hijri"><label>Gregorian date</label><input type="date" id="h-g"><button class="go" onclick="g2h()" style="margin-top:8px">To Hijri</button>
+<div class="out rtl" id="h-o1"></div><label>Hijri date (year / month / day)</label><div class="row"><input id="h-y" placeholder="1448" inputmode="numeric"><input id="h-m" placeholder="1-12" inputmode="numeric"><input id="h-d" placeholder="1-30" inputmode="numeric"></div>
+<button class="go" onclick="h2g()">To Gregorian</button><div class="out" id="h-o2"></div><p style="color:var(--mut)">Uses the Umm al-Qura calendar from your browser (Intl). Dates can differ by a day from local moon sighting.</p></section>
+<section id="t-tr"><label>Arabic text</label><textarea id="r-in" class="rtl" placeholder="محمد عبد الله"></textarea>
+<button class="go" onclick="doTr()">Transliterate to Latin</button> <button class="sec" onclick="cp('r-out')">Copy</button><div class="out" id="r-out"></div><p style="color:var(--mut)">Simple readable scheme without diacritics. Good for usernames and slugs, not for linguistics.</p></section>
+<section id="t-csv"><label>Paste CSV or load a file</label><input type="file" id="v-f" accept=".csv,.txt"><textarea id="v-in" placeholder="name,city&#10;أحمد , الرياض"></textarea>
+<div class="row"><label><input type="checkbox" id="v-trim" checked style="width:auto"> Trim cells</label><label><input type="checkbox" id="v-dia" checked style="width:auto"> Remove diacritics and tatweel</label><label><input type="checkbox" id="v-dig" style="width:auto"> Digits to Western</label><label><input type="checkbox" id="v-dup" checked style="width:auto"> Remove duplicate rows</label></div>
+<button class="go" onclick="doCsv()">Clean CSV</button> <button class="sec" onclick="dl()">Download (UTF-8 with BOM, opens correctly in Excel)</button><div class="out" id="v-out"></div></section>
+</main>
+<footer>MIT licensed. <a href="https://github.com/eyad-tools/arabkit">Source on GitHub</a>. If it helps you, a star helps others find it.</footer>
+<script>
+const AR_DIA=/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/g,TAT=/\u0640/g;
+const E2W=s=>s.replace(/[\u0660-\u0669]/g,c=>c.charCodeAt(0)-0x660).replace(/[\u06F0-\u06F9]/g,c=>c.charCodeAt(0)-0x6F0);
+function clean(t,o){if(o.dia)t=t.replace(AR_DIA,'');if(o.tat)t=t.replace(TAT,'');
+ if(o.norm)t=t.replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي');
+ if(o.dig)t=E2W(t);if(o.sp)t=t.replace(/[ \t\u00A0]+/g,' ').replace(/ *\n */g,'\n').trim();return t}
+const ONES=['','واحد','اثنان','ثلاثة','أربعة','خمسة','ستة','سبعة','ثمانية','تسعة','عشرة','أحد عشر','اثنا عشر','ثلاثة عشر','أربعة عشر','خمسة عشر','ستة عشر','سبعة عشر','ثمانية عشر','تسعة عشر'];
+const ONESF=['','واحدة','اثنتان','ثلاث','أربع','خمس','ست','سبع','ثماني','تسع','عشر','إحدى عشرة','اثنتا عشرة','ثلاث عشرة','أربع عشرة','خمس عشرة','ست عشرة','سبع عشرة','ثماني عشرة','تسع عشرة'];
+const TENS=['','','عشرون','ثلاثون','أربعون','خمسون','ستون','سبعون','ثمانون','تسعون'];
+const HUN=['','مائة','مئتان','ثلاثمائة','أربعمائة','خمسمائة','ستمائة','سبعمائة','ثمانمائة','تسعمائة'];
+function below1000(n,f){const o=f?ONESF:ONES,p=[];const h=Math.floor(n/100),r=n%100;if(h)p.push(HUN[h]);
+ if(r){if(r<20)p.push(o[r]);else{const u=r%10,t=Math.floor(r/10);p.push(u?o[u]+' و'+TENS[t]:TENS[t])}}return p.join(' و')}
+const SC=[['',''],['ألف','ألفان','آلاف'],['مليون','مليونان','ملايين'],['مليار','ملياران','مليارات'],['تريليون','تريليونان','تريليونات']];
+function words(n,f){n=BigInt(n);if(n===0n)return'صفر';const parts=[];let i=0;const groups=[];
+ while(n>0n){groups.push(Number(n%1000n));n/=1000n}
+ for(let g=groups.length-1;g>=0;g--){const v=groups[g];if(!v)continue;
+  if(g===0){parts.push(below1000(v,f));continue}
+  const s=SC[g];let t;if(v===1)t=s[0];else if(v===2)t=s[1];else if(v<=10)t=below1000(v,false)+' '+s[2];else t=below1000(v,false)+' '+s[0];parts.push(t)}
+ return parts.join(' و')}
+const CUR={SAR:['ريال','هللة'],AED:['درهم','فلس'],EGP:['جنيه','قرش']};
+const MAP={ا:'a',أ:'a',إ:'i',آ:'aa',ب:'b',ت:'t',ث:'th',ج:'j',ح:'h',خ:'kh',د:'d',ذ:'dh',ر:'r',ز:'z',س:'s',ش:'sh',ص:'s',ض:'d',ط:'t',ظ:'z',ع:'a',غ:'gh',ف:'f',ق:'q',ك:'k',ل:'l',م:'m',ن:'n',ه:'h',ة:'a',و:'w',ي:'y',ى:'a',ء:"'",ئ:'e',ؤ:'o',پ:'p',چ:'ch',گ:'g'};
+function translit(t){t=E2W(t.replace(AR_DIA,'').replace(TAT,''));
+ const w1=w=>{let o='';for(const c of w)o+=MAP[c]!==undefined?MAP[c]:c;return o};
+ return t.split(/(\s+)/).map(w=>{if(/^\s*$/.test(w))return w;let pre='';if(w.length>3&&w.startsWith('ال')){pre='Al-';w=w.slice(2)}
+  const o=w1(w);return pre+o.charAt(0).toUpperCase()+o.slice(1)}).join('')}
+function parseCSV(s){const rows=[];let r=[],c='',q=false;for(let i=0;i<s.length;i++){const ch=s[i];
+ if(q){if(ch=='"'){if(s[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}
+ else if(ch=='"')q=true;else if(ch==','){r.push(c);c=''}else if(ch=='\n'||ch=='\r'){if(ch=='\r'&&s[i+1]=='\n')i++;r.push(c);rows.push(r);r=[];c=''}else c+=ch}
+ if(c!==''||r.length){r.push(c);rows.push(r)}return rows}
+const toCSV=rows=>rows.map(r=>r.map(c=>/[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c).join(',')).join('\n');
+const $=id=>document.getElementById(id);
+function cp(id){navigator.clipboard&&navigator.clipboard.writeText($(id).textContent)}
+function doClean(){const t=$('c-in').value;const r=clean(t,{dia:$('c-dia').checked,tat:$('c-tat').checked,norm:$('c-norm').checked,dig:$('c-dig').checked,sp:$('c-sp').checked});
+ $('c-out').textContent=r;const w=r.trim()?r.trim().split(/\s+/).length:0;$('c-stat').textContent='Characters: '+r.length+' | Words: '+w+' | Removed: '+(t.length-r.length)}
+function doNum(){const raw=E2W($('n-in').value).replace(/[^0-9]/g,'');if(!raw||raw.length>15){$('n-out').textContent='Enter an integer up to 15 digits';return}
+ const f=$('n-g').value=='f',cur=$('n-cur').value;if(!cur){$('n-out').textContent=words(raw,f);return}
+ $('n-out').textContent=words(raw,false)+' '+CUR[cur][0]+' فقط لا غير'}
+const HF=new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-latn',{day:'numeric',month:'long',year:'numeric'});
+const HP=new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn',{day:'numeric',month:'numeric',year:'numeric'});
+function g2h(){const v=$('h-g').value;if(!v){return}const d=new Date(v+'T12:00:00Z');$('h-o1').textContent=HF.format(d)+'  ('+HP.format(d)+')'}
+function h2g(){const y=+$('h-y').value,m=+$('h-m').value,d=+$('h-d').value;if(!y||!m||!d){$('h-o2').textContent='Fill year, month, day';return}
+ const start=Date.UTC(y>1300?y-579:y+621,0,1);for(let i=-400;i<=700*1;i++){const dt=new Date(start+i*864e5+432e5);const p=HP.formatToParts(dt);
+  const g=k=>+p.find(x=>x.type==k).value;if(g('year')==y&&g('month')==m&&g('day')==d){$('h-o2').textContent=dt.toISOString().slice(0,10);return}}
+ $('h-o2').textContent='No match (check the date)'}
+function doTr(){$('r-out').textContent=translit($('r-in').value)}
+let csvOut='';
+function doCsv(){let rows=parseCSV($('v-in').value);const o={dia:$('v-dia').checked,tat:$('v-dia').checked,dig:$('v-dig').checked,sp:false};
+ rows=rows.map(r=>r.map(c=>{c=clean(c,o);return $('v-trim').checked?c.trim():c}));
+ const before=rows.length;if($('v-dup').checked){const seen=new Set();rows=rows.filter(r=>{const k=JSON.stringify(r);if(seen.has(k))return false;seen.add(k);return true})}
+ csvOut=toCSV(rows);$('v-out').textContent='Rows: '+rows.length+' (removed '+(before-rows.length)+' duplicates)\n\n'+csvOut.slice(0,2000)}
+function dl(){if(!csvOut)doCsv();const b=new Blob(['\ufeff'+csvOut],{type:'text/csv;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='cleaned.csv';a.click()}
+$('v-f').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(t=>{$('v-in').value=t})};
+const T=[['clean','Clean text'],['num','Numbers to words'],['hijri','Hijri converter'],['tr','Transliteration'],['csv','CSV cleaner']];
+T.forEach(([id,n],i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{document.querySelectorAll('section').forEach(s=>s.classList.remove('on'));document.querySelectorAll('nav button').forEach(s=>s.classList.remove('on'));$('t-'+id).classList.add('on');b.classList.add('on')};$('tabs').appendChild(b);if(!i)b.click()});
+if(typeof module!=='undefined')module.exports={clean,words,translit,parseCSV,toCSV};
+</script>
+</body>
+</html>
